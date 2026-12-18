@@ -6,6 +6,7 @@ gtm.md
 
 # Generated verification evidence
 /artifacts/verification/
+/artifacts/benchmarks/*.bin
 
 # Python and test-tool caches
 __pycache__/
