@@ -33,8 +33,10 @@ fn load(path: &str) -> Vec<Row> {
         let score = i32::from_le_bytes(record[4..8].try_into().unwrap());
         let story = record[8] != 0;
         let vector = record[9..]
-            .chunks_exact(4)
-            .map(|v| f32::from_le_bytes(v.try_into().unwrap()))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|v| f32::from_le_bytes(*v))
             .collect();
         rows.push(Row {
             id,
@@ -63,17 +65,28 @@ fn quantile(values: &mut [f64], q: f64) -> f64 {
     values[((values.len() as f64 * q).ceil() as usize).saturating_sub(1)]
 }
 
+struct MeasureSpec<'a> {
+    suite: &'a str,
+    name: &'a str,
+    k: usize,
+    filtered: bool,
+    repeats: usize,
+}
+
 fn measure(
-    suite: &str,
-    name: &str,
+    spec: MeasureSpec<'_>,
     index: &dyn VectorIndex,
     rows: &[Row],
     references: &[usize],
-    k: usize,
-    filtered: bool,
     truth: &[Vec<VecId>],
-    repeats: usize,
 ) {
+    let MeasureSpec {
+        suite,
+        name,
+        k,
+        filtered,
+        repeats,
+    } = spec;
     let filter = |id: VecId| {
         let row = &rows[*ID_TO_POS.get().unwrap().get(&id).unwrap()];
         row.story && row.score >= 50
@@ -165,6 +178,8 @@ fn main() {
         .get(&14_598_136)
         .expect("article reference absent");
     println!("references={},opus_id=14598136", references.len());
+    let indexes: [(&str, &dyn VectorIndex); 3] =
+        [("flat", &flat), ("hnsw", &hnsw), ("ivf_sq8", &sq8)];
     for &k in &[10, 100] {
         for &filtered in &[false, true] {
             let filter = |id: VecId| {
@@ -183,73 +198,37 @@ fn main() {
                 })
                 .collect();
             if k == 10 {
+                for &(name, index) in &indexes {
+                    measure(
+                        MeasureSpec {
+                            suite: "opus25",
+                            name,
+                            k,
+                            filtered,
+                            repeats: 25,
+                        },
+                        index,
+                        &rows,
+                        &references[..1],
+                        &truth[..1],
+                    );
+                }
+            }
+            for &(name, index) in &indexes {
                 measure(
-                    "opus25",
-                    "flat",
-                    &flat,
+                    MeasureSpec {
+                        suite: "sample30",
+                        name,
+                        k,
+                        filtered,
+                        repeats: 3,
+                    },
+                    index,
                     &rows,
-                    &references[..1],
-                    k,
-                    filtered,
-                    &truth[..1],
-                    25,
-                );
-                measure(
-                    "opus25",
-                    "hnsw",
-                    &hnsw,
-                    &rows,
-                    &references[..1],
-                    k,
-                    filtered,
-                    &truth[..1],
-                    25,
-                );
-                measure(
-                    "opus25",
-                    "ivf_sq8",
-                    &sq8,
-                    &rows,
-                    &references[..1],
-                    k,
-                    filtered,
-                    &truth[..1],
-                    25,
+                    &references,
+                    &truth,
                 );
             }
-            measure(
-                "sample30",
-                "flat",
-                &flat,
-                &rows,
-                &references,
-                k,
-                filtered,
-                &truth,
-                3,
-            );
-            measure(
-                "sample30",
-                "hnsw",
-                &hnsw,
-                &rows,
-                &references,
-                k,
-                filtered,
-                &truth,
-                3,
-            );
-            measure(
-                "sample30",
-                "ivf_sq8",
-                &sq8,
-                &rows,
-                &references,
-                k,
-                filtered,
-                &truth,
-                3,
-            );
         }
     }
     let opus = &rows[references[0]].vector;
