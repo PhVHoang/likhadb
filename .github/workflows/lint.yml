@@ -23,9 +23,10 @@ jobs:
       - name: Install protoc
         run: sudo apt-get install -y protobuf-compiler
 
-      - name: Install Rust stable with fmt and clippy
+      - name: Install Rust 1.95.0 with fmt and clippy
         uses: dtolnay/rust-toolchain@stable
         with:
+          toolchain: 1.95.0
           components: rustfmt, clippy
 
       - name: Cache cargo registry and build artifacts
