@@ -1,3 +1,4 @@
 [toolchain]
-channel = "nightly"
+# Iceberg 0.9.1 hits rustc lifetime issue #100013 on newer toolchains.
+channel = "1.95.0"
 components = ["rustfmt", "clippy", "rust-analyzer"]
